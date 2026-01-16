@@ -1,0 +1,274 @@
+/* --- LAYOUT --- */
+#viewer-wrapper {
+    display: flex;
+    height: calc(100vh - 100px);
+    background: #525659;
+    /* Standard PDF Viewer Grey */
+    overflow: hidden;
+}
+
+#pdf-outer-container {
+    flex: 3;
+    overflow: auto;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* --- PAGE CONTAINER --- */
+.pdf-page-container {
+    position: relative;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    background-color: white;
+    isolation: isolate;
+    /* Keeps highlights vibrant */
+    transition: transform 0.3s ease;
+}
+
+/* --- LAYER 1: CANVAS (Visual) --- */
+canvas {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+}
+
+/* --- LAYER 2: HIGHLIGHTS (The Color) --- */
+.highlight-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 2;
+    pointer-events: none;
+    /* Let clicks pass through */
+}
+
+/* Enhanced Highlight Box */
+.highlight-box {
+    position: absolute;
+    mix-blend-mode: multiply;
+    opacity: 0.7;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 2px;
+    transform-origin: center;
+    filter: saturate(1.1);
+}
+
+/* Enhanced Hover Effect - Lift with shadow */
+.highlight-box:hover {
+    opacity: 0.95 !important;
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 100;
+}
+
+/* Enhanced Pulse Animation for Sidebar Click */
+@keyframes highlightPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.4);
+        transform: scale(1);
+    }
+
+    50% {
+        box-shadow: 0 0 0 8px rgba(13, 110, 253, 0);
+        transform: scale(1.03);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(13, 110, 253, 0);
+        transform: scale(1);
+    }
+}
+
+.pulse-active {
+    animation: highlightPulse 1s ease-in-out 2;
+    outline: 3px solid #0d6efd !important;
+    outline-offset: 1px;
+    z-index: 101;
+}
+
+/* Glow effect for active sidebar item */
+.sidebar-item-active {
+    background: linear-gradient(90deg, rgba(13, 110, 253, 0.1) 0%, rgba(13, 110, 253, 0.05) 100%);
+    border-left: 4px solid #0d6efd !important;
+    transform: translateX(4px);
+    transition: all 0.3s ease;
+}
+
+/* --- LAYER 3: TEXT (The Selection) --- */
+.textLayer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    opacity: 0.1;
+    /* Keep slightly active for debugging, or 0 for invisible */
+    mix-blend-mode: multiply;
+    line-height: 1.0;
+}
+
+.textLayer span {
+    color: transparent;
+    background: transparent;
+    cursor: text;
+}
+
+.textLayer ::selection {
+    background: rgba(0, 89, 255, 0.3);
+    color: transparent;
+}
+
+/* --- SIDEBAR --- */
+#sidebar {
+    flex: 1;
+    min-width: 350px;
+    background: #f8f9fa;
+    border-left: 1px solid #dee2e6;
+    display: flex;
+    flex-direction: column;
+    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.sidebar-header {
+    padding: 20px;
+    border-bottom: 1px solid #dee2e6;
+    background: #fff;
+}
+
+.sidebar-content {
+    padding: 15px;
+    overflow-y: auto;
+    flex-grow: 1;
+    background: #f8f9fa;
+}
+
+/* Enhanced Annotation Card */
+.ann-card {
+    padding: 12px 15px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    border-left: 4px solid #ccc;
+    background: #fff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.ann-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    background-color: #fefefe;
+}
+
+.ann-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    transition: left 0.6s ease;
+}
+
+.ann-card:hover::after {
+    left: 100%;
+}
+
+/* Modern Floating Tooltip */
+#hover-tooltip {
+    position: fixed;
+    display: none;
+    z-index: 9999;
+    background: white;
+    padding: 0;
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
+    border-top: 4px solid;
+    max-width: 280px;
+    pointer-events: none;
+    animation: tooltipFadeIn 0.2s ease-out;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+    background: rgba(255, 255, 255, 0.95);
+}
+
+@keyframes tooltipFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.tooltip-header {
+    padding: 12px 15px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #fff;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tooltip-content {
+    padding: 12px 15px;
+    font-size: 13px;
+    color: #495057;
+    line-height: 1.4;
+}
+
+.tooltip-meta {
+    padding: 8px 15px;
+    background: #f8f9fa;
+    border-top: 1px solid #e9ecef;
+    font-size: 11px;
+    color: #6c757d;
+    display: flex;
+    justify-content: space-between;
+}
+
+/* Selection Panel Enhancement */
+#selection-panel {
+    animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Scrollbar styling */
+.sidebar-content::-webkit-scrollbar {
+    width: 6px;
+}
+
+.sidebar-content::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+.sidebar-content::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 3px;
+}
+
+.sidebar-content::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}

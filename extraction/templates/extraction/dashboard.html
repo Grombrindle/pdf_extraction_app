@@ -1,0 +1,44 @@
+{% extends "extraction/base.html" %}
+
+{% block content %}
+<h1>Welcome to Your Dashboard</h1>
+<p>Here you can manage your PDF extraction projects.</p>
+
+{% if projects %}
+<h2>Your Projects</h2>
+<ul>
+    {% for project in projects %}
+    <li>
+        <strong>{{ project.name }}</strong> - 
+        Created: {{ project.created_at|date:"Y-m-d H:i" }}<br>
+        
+        <strong>PDF Files:</strong>
+        <ul>
+            {% for document in project.documents.all %}
+            <li>
+                {{ document.original_filename }} - 
+                <!-- THIS IS THE CRITICAL CHANGE - link to pdf_viewer, not direct PDF file -->
+                <a href="{% url 'pdf_viewer' document.id %}" class="btn btn-primary btn-sm">
+                    <i class="fas fa-edit"></i> Extract Data
+                </a>
+                {% if request.user == project.created_by %}
+                <a href="{% url 'admin:extraction_pdfdocument_change' document.id %}" class="btn btn-warning btn-sm">
+                    <i class="fas fa-cog"></i> Manage
+                </a>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        
+        {% if request.user == project.created_by %}
+        <a href="{% url 'upload_pdf' %}?project={{ project.id }}" class="btn btn-success">
+            <i class="fas fa-upload"></i> Upload More PDFs
+        </a>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>You don't have any projects yet. <a href="{% url 'admin:extraction_project_add' %}">Create one</a> in the admin panel.</p>
+{% endif %}
+{% endblock %}

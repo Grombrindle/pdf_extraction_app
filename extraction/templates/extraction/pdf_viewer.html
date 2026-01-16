@@ -1,0 +1,72 @@
+{% extends "extraction/base.html" %}
+{% load static %}
+
+{% block content %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf_viewer.min.css">
+<link rel="stylesheet" href="{% static 'extraction/css/pdf_viewer.css' %}">
+
+<div id="viewer-wrapper">
+    <div id="pdf-outer-container">
+        <div id="pdf-inner-viewer"></div>
+    </div>
+
+    <div id="sidebar">
+        <div class="sidebar-header">
+            <h6 class="text-uppercase fw-bold text-muted mb-2"><i class="fas fa-highlighter"></i> Tools</h6>
+            <select id="variable-select" class="form-select form-select-sm mb-2">
+                <option value="">-- General Note --</option>
+                {% for var in template_variables %}
+                <option value="{{ var }}">{{ var }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="sidebar-content">
+            <div id="selection-panel" style="display:none;" class="card mb-3 border-primary shadow-sm">
+                <div class="card-body p-3">
+                    <div class="small text-muted mb-2 fst-italic" style="max-height:60px; overflow:hidden; border-left: 3px solid #0d6efd; padding-left:10px;" id="selected-text-preview"></div>
+                    <input type="text" id="comment-input" class="form-control form-control-sm mb-2" placeholder="Add your comment or value...">
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary btn-sm w-100 shadow-sm" id="save-annotation-btn">
+                            <i class="fas fa-save me-1"></i> Save
+                        </button>
+                        <button class="btn btn-outline-secondary btn-sm" id="cancel-selection-btn">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="annotation-list-display"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Enhanced Tooltip -->
+<div id="hover-tooltip">
+    <div class="tooltip-header"></div>
+    <div class="tooltip-content"></div>
+    <div class="tooltip-meta">
+        <span class="page-info"></span>
+        <span class="date-info"></span>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+<script src="{% static 'extraction/js/pdf_viewer.js' %}"></script>
+<script>
+    // Pass Django variables to JavaScript
+    window.pdfViewerData = {
+        pdfUrl: "{{ pdf_url }}",
+        pdfId: "{{ pdf_doc.id }}",
+        existingAnnotations: {{ annotations_json|safe }},
+        saveAnnotationUrl: "{% url 'save_annotation' %}",
+        csrfToken: "{{ csrf_token }}"
+    };
+    
+    // Initialize the viewer
+    document.addEventListener('DOMContentLoaded', function() {
+        initializePDFViewer();
+    });
+</script>
+{% endblock %}
