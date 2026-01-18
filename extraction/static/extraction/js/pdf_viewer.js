@@ -1,3 +1,4 @@
+
 // PDF Viewer JavaScript - EXACT SAME LOGIC AS YOUR WORKING INLINE VERSION
 let currentSelectionData = null;
 let lastClickedAnnotationId = null;

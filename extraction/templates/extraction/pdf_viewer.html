@@ -1,9 +1,272 @@
 {% extends "extraction/base.html" %}
-{% load static %}
 
 {% block content %}
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf_viewer.min.css">
-<link rel="stylesheet" href="{% static 'extraction/css/pdf_viewer.css' %}">
+
+<style>
+    /* --- LAYOUT --- */
+    #viewer-wrapper { 
+        display: flex; 
+        height: calc(100vh - 100px); 
+        background: #525659; /* Standard PDF Viewer Grey */
+        overflow: hidden;
+    }
+    
+    #pdf-outer-container { 
+        flex: 3; 
+        overflow: auto; 
+        padding: 40px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    /* --- PAGE CONTAINER --- */
+    .pdf-page-container {
+        position: relative;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        background-color: white;
+        isolation: isolate; /* Keeps highlights vibrant */
+        transition: transform 0.3s ease;
+    }
+
+    /* --- LAYER 1: CANVAS (Visual) --- */
+    canvas {
+        display: block;
+        position: absolute;
+        top: 0; left: 0;
+        z-index: 1;
+    }
+
+    /* --- LAYER 2: HIGHLIGHTS (The Color) --- */
+    .highlight-layer {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        z-index: 2;
+        pointer-events: none; /* Let clicks pass through */
+    }
+
+    /* Enhanced Highlight Box */
+    .highlight-box {
+        position: absolute;
+        mix-blend-mode: multiply;
+        opacity: 0.7;
+        cursor: pointer;
+        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: 2px;
+        transform-origin: center;
+        filter: saturate(1.1);
+    }
+
+    /* Enhanced Hover Effect - Lift with shadow */
+    .highlight-box:hover {
+        opacity: 0.95 !important;
+        transform: translateY(-1px) scale(1.02);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 100;
+    }
+
+    /* Enhanced Pulse Animation for Sidebar Click */
+    @keyframes highlightPulse {
+        0% {
+            box-shadow: 0 0 0 0 rgba(13, 110, 253, 0.4);
+            transform: scale(1);
+        }
+        50% {
+            box-shadow: 0 0 0 8px rgba(13, 110, 253, 0);
+            transform: scale(1.03);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(13, 110, 253, 0);
+            transform: scale(1);
+        }
+    }
+
+    .pulse-active {
+        animation: highlightPulse 1s ease-in-out 2;
+        outline: 3px solid #0d6efd !important;
+        outline-offset: 1px;
+        z-index: 101;
+    }
+
+    /* Glow effect for active sidebar item */
+    .sidebar-item-active {
+        background: linear-gradient(90deg, rgba(13, 110, 253, 0.1) 0%, rgba(13, 110, 253, 0.05) 100%);
+        border-left: 4px solid #0d6efd !important;
+        transform: translateX(4px);
+        transition: all 0.3s ease;
+    }
+
+    /* --- LAYER 3: TEXT (The Selection) --- */
+    .textLayer {
+        position: absolute;
+        top: 0; left: 0;
+        z-index: 3;
+        opacity: 0.1; /* Keep slightly active for debugging, or 0 for invisible */
+        mix-blend-mode: multiply;
+        line-height: 1.0;
+    }
+    
+    .textLayer span {
+        color: transparent;
+        background: transparent;
+        cursor: text;
+    }
+
+    .textLayer ::selection {
+        background: rgba(0, 89, 255, 0.3);
+        color: transparent;
+    }
+
+    /* --- SIDEBAR --- */
+    #sidebar { 
+        flex: 1; 
+        min-width: 350px;
+        background: #f8f9fa; 
+        border-left: 1px solid #dee2e6; 
+        display: flex;
+        flex-direction: column;
+        box-shadow: -2px 0 10px rgba(0,0,0,0.05);
+    }
+    
+    .sidebar-header { 
+        padding: 20px; 
+        border-bottom: 1px solid #dee2e6; 
+        background: #fff; 
+    }
+    
+    .sidebar-content { 
+        padding: 15px; 
+        overflow-y: auto; 
+        flex-grow: 1; 
+        background: #f8f9fa;
+    }
+    
+    /* Enhanced Annotation Card */
+    .ann-card {
+        padding: 12px 15px;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        border-left: 4px solid #ccc;
+        background: #fff;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+        cursor: pointer;
+        transition: all 0.2s ease;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .ann-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+        background-color: #fefefe;
+    }
+    
+    .ann-card::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: -100%;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+        transition: left 0.6s ease;
+    }
+    
+    .ann-card:hover::after {
+        left: 100%;
+    }
+
+    /* Modern Floating Tooltip */
+    #hover-tooltip {
+        position: fixed;
+        display: none;
+        z-index: 9999;
+        background: white;
+        padding: 0;
+        border-radius: 8px;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.15), 0 0 0 1px rgba(0,0,0,0.05);
+        border-top: 4px solid;
+        max-width: 280px;
+        pointer-events: none;
+        animation: tooltipFadeIn 0.2s ease-out;
+        overflow: hidden;
+        backdrop-filter: blur(10px);
+        background: rgba(255, 255, 255, 0.95);
+    }
+
+    @keyframes tooltipFadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(5px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .tooltip-header {
+        padding: 12px 15px;
+        font-weight: 600;
+        font-size: 13px;
+        color: #fff;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .tooltip-content {
+        padding: 12px 15px;
+        font-size: 13px;
+        color: #495057;
+        line-height: 1.4;
+    }
+
+    .tooltip-meta {
+        padding: 8px 15px;
+        background: #f8f9fa;
+        border-top: 1px solid #e9ecef;
+        font-size: 11px;
+        color: #6c757d;
+        display: flex;
+        justify-content: space-between;
+    }
+
+    /* Selection Panel Enhancement */
+    #selection-panel {
+        animation: slideDown 0.3s ease-out;
+    }
+
+    @keyframes slideDown {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* Scrollbar styling */
+    .sidebar-content::-webkit-scrollbar {
+        width: 6px;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+    }
+    
+    .sidebar-content::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+</style>
 
 <div id="viewer-wrapper">
     <div id="pdf-outer-container">
@@ -27,10 +290,10 @@
                     <div class="small text-muted mb-2 fst-italic" style="max-height:60px; overflow:hidden; border-left: 3px solid #0d6efd; padding-left:10px;" id="selected-text-preview"></div>
                     <input type="text" id="comment-input" class="form-control form-control-sm mb-2" placeholder="Add your comment or value...">
                     <div class="d-flex gap-2">
-                        <button class="btn btn-primary btn-sm w-100 shadow-sm" id="save-annotation-btn">
+                        <button class="btn btn-primary btn-sm w-100 shadow-sm" onclick="saveAnnotation()">
                             <i class="fas fa-save me-1"></i> Save
                         </button>
-                        <button class="btn btn-outline-secondary btn-sm" id="cancel-selection-btn">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="cancelSelection()">
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
@@ -53,20 +316,530 @@
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
-<script src="{% static 'extraction/js/pdf_viewer.js' %}"></script>
 <script>
-    // Pass Django variables to JavaScript
-    window.pdfViewerData = {
-        pdfUrl: "{{ pdf_url }}",
-        pdfId: "{{ pdf_doc.id }}",
-        existingAnnotations: {{ annotations_json|safe }},
-        saveAnnotationUrl: "{% url 'save_annotation' %}",
-        csrfToken: "{{ csrf_token }}"
+    const pdfUrl = "{{ pdf_url }}";
+    const pdfId = "{{ pdf_doc.id }}";
+    const existingAnnotations = {{ annotations_json|safe }};
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+    let currentSelectionData = null;
+    let lastClickedAnnotationId = null;
+
+    async function startViewer() {
+        try {
+            const loadingTask = pdfjsLib.getDocument(pdfUrl);
+            const pdf = await loadingTask.promise;
+            
+            for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                await renderPage(pdf, pageNum);
+            }
+            renderSidebar();
+        } catch (e) {
+            console.error("PDF Load Error", e);
+        }
+    }
+
+    async function renderPage(pdf, num) {
+        const page = await pdf.getPage(num);
+        const scale = 1.5; 
+        const viewport = page.getViewport({ scale: scale });
+
+        // 1. CONTAINER
+        const container = document.createElement('div');
+        container.className = 'pdf-page-container';
+        container.id = `page-container-${num}`;
+        container.style.width = `${viewport.width}px`;
+        container.style.height = `${viewport.height}px`;
+        container.style.setProperty('--scale-factor', scale);
+
+        // 2. CANVAS
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        canvas.style.width = `${viewport.width}px`;
+        canvas.style.height = `${viewport.height}px`;
+
+        // 3. HIGHLIGHT LAYER
+        const highlightLayer = document.createElement('div');
+        highlightLayer.className = 'highlight-layer';
+
+        // 4. TEXT LAYER
+        const textLayer = document.createElement('div');
+        textLayer.className = 'textLayer';
+        textLayer.style.width = `${viewport.width}px`;
+        textLayer.style.height = `${viewport.height}px`;
+
+        // APPEND IN CORRECT ORDER
+        container.appendChild(canvas);
+        container.appendChild(highlightLayer);
+        container.appendChild(textLayer);
+        document.getElementById('pdf-inner-viewer').appendChild(container);
+
+        // RENDER CANVAS
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+
+        // RENDER TEXT
+        const textContent = await page.getTextContent();
+        await pdfjsLib.renderTextLayer({
+            textContent: textContent,
+            container: textLayer,
+            viewport: viewport
+        }).promise;
+
+        // DRAW SAVED HIGHLIGHTS
+        drawPageHighlights(num, highlightLayer);
+    }
+
+    // --- SELECTION LOGIC ---
+    document.addEventListener('mouseup', () => {
+        const sel = window.getSelection();
+        if (sel.rangeCount > 0 && !sel.isCollapsed && sel.toString().trim()) {
+            const range = sel.getRangeAt(0);
+            const container = sel.anchorNode.parentElement.closest('.pdf-page-container');
+            
+            if (container) {
+                const pageNum = parseInt(container.id.split('-').pop());
+                const containerRect = container.getBoundingClientRect();
+                const rects = range.getClientRects();
+                
+                const relativeCoords = Array.from(rects).map(r => ({
+                    top: r.top - containerRect.top,
+                    left: r.left - containerRect.left,
+                    width: r.width,
+                    height: r.height
+                }));
+
+                currentSelectionData = {
+                    text: sel.toString(),
+                    page: pageNum,
+                    coords: relativeCoords
+                };
+
+                // UI Update with animation
+                const panel = document.getElementById('selection-panel');
+                panel.style.display = 'block';
+                document.getElementById('selected-text-preview').textContent = currentSelectionData.text;
+                document.getElementById('comment-input').focus();
+            }
+        }
+    });
+
+    // --- FIXED SELECTION LOGIC ---
+document.addEventListener('mouseup', () => {
+    const sel = window.getSelection();
+    
+    // Early return if no valid selection
+    if (!sel || sel.isCollapsed || !sel.toString().trim()) return;
+    
+    // Get the text content once
+    const selectedText = sel.toString().trim();
+    if (selectedText.length === 0) return;
+    
+    const range = sel.getRangeAt(0);
+    const container = sel.anchorNode.parentElement.closest('.pdf-page-container');
+    
+    if (!container) {
+        console.warn('Selection not within PDF container');
+        return;
+    }
+    
+    const pageNum = parseInt(container.id.split('-').pop());
+    const containerRect = container.getBoundingClientRect();
+    const rects = range.getClientRects();
+    
+    // Process and merge overlapping/adjacent rectangles
+    const processedRects = processSelectionRects(rects, containerRect);
+    
+    // Validate we have valid rectangles
+    if (processedRects.length === 0) {
+        console.warn('No valid rectangles found for selection');
+        return;
+    }
+    
+    currentSelectionData = {
+        text: selectedText,
+        page: pageNum,
+        coords: processedRects,
+        fullRange: range.cloneRange() // Keep for debugging
+    };
+
+    // UI Update
+    const panel = document.getElementById('selection-panel');
+    panel.style.display = 'block';
+    document.getElementById('selected-text-preview').textContent = selectedText.length > 200 
+        ? selectedText.substring(0, 200) + '...' 
+        : selectedText;
+    document.getElementById('comment-input').focus();
+});
+
+// Helper function to process and merge selection rectangles
+function processSelectionRects(rects, containerRect) {
+    const rawRects = Array.from(rects)
+        .map(r => ({
+            top: Math.round(r.top - containerRect.top),
+            left: Math.round(r.left - containerRect.left),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            right: Math.round(r.left - containerRect.left + r.width),
+            bottom: Math.round(r.top - containerRect.top + r.height)
+        }))
+        .filter(r => r.width > 1 && r.height > 1); // Filter out tiny/empty rects
+    
+    if (rawRects.length === 0) return [];
+    
+    // Sort by vertical position, then horizontal
+    rawRects.sort((a, b) => {
+        if (Math.abs(a.top - b.top) < 5) { // Same line (within 5px)
+            return a.left - b.left;
+        }
+        return a.top - b.top;
+    });
+    
+    // Merge rectangles on the same line that are close together
+    const mergedRects = [];
+    let currentGroup = [rawRects[0]];
+    
+    for (let i = 1; i < rawRects.length; i++) {
+        const prevRect = rawRects[i - 1];
+        const currRect = rawRects[i];
+        
+        // Check if rectangles are on the same line (within tolerance)
+        const sameLine = Math.abs(currRect.top - prevRect.top) < 5;
+        // Check if they're close enough horizontally to merge
+        const closeHorizontally = currRect.left - prevRect.right < 20; // 20px max gap
+        
+        if (sameLine && closeHorizontally) {
+            currentGroup.push(currRect);
+        } else {
+            // Merge the current group
+            if (currentGroup.length > 0) {
+                mergedRects.push(mergeRectGroup(currentGroup));
+            }
+            currentGroup = [currRect];
+        }
+    }
+    
+    // Merge the last group
+    if (currentGroup.length > 0) {
+        mergedRects.push(mergeRectGroup(currentGroup));
+    }
+    
+    // Remove any overlapping rectangles (can happen with complex selections)
+    return removeOverlappingRects(mergedRects);
+}
+
+// Merge a group of rectangles into one
+function mergeRectGroup(rects) {
+    if (rects.length === 1) return {
+        top: rects[0].top,
+        left: rects[0].left,
+        width: rects[0].width,
+        height: rects[0].height
     };
     
-    // Initialize the viewer
-    document.addEventListener('DOMContentLoaded', function() {
-        initializePDFViewer();
-    });
+    const left = Math.min(...rects.map(r => r.left));
+    const top = Math.min(...rects.map(r => r.top));
+    const right = Math.max(...rects.map(r => r.left + r.width));
+    const bottom = Math.max(...rects.map(r => r.top + r.height));
+    
+    return {
+        top: top,
+        left: left,
+        width: right - left,
+        height: bottom - top
+    };
+}
+
+// Remove overlapping rectangles (keep the larger one)
+function removeOverlappingRects(rects) {
+    const result = [];
+    
+    for (let i = 0; i < rects.length; i++) {
+        let shouldAdd = true;
+        
+        for (let j = 0; j < result.length; j++) {
+            if (rectsOverlap(rects[i], result[j])) {
+                // If they overlap significantly, keep the larger one
+                if (rectArea(rects[i]) > rectArea(result[j])) {
+                    result[j] = rects[i];
+                }
+                shouldAdd = false;
+                break;
+            }
+        }
+        
+        if (shouldAdd) {
+            result.push(rects[i]);
+        }
+    }
+    
+    return result;
+}
+
+// Check if two rectangles overlap significantly
+function rectsOverlap(rect1, rect2) {
+    const overlapThreshold = 0.3; // 30% overlap minimum
+    
+    const xOverlap = Math.max(0, 
+        Math.min(rect1.left + rect1.width, rect2.left + rect2.width) - 
+        Math.max(rect1.left, rect2.left)
+    );
+    const yOverlap = Math.max(0,
+        Math.min(rect1.top + rect1.height, rect2.top + rect2.height) - 
+        Math.max(rect1.top, rect2.top)
+    );
+    
+    const overlapArea = xOverlap * yOverlap;
+    const rect1Area = rectArea(rect1);
+    const rect2Area = rectArea(rect2);
+    
+    return overlapArea > rect1Area * overlapThreshold || 
+           overlapArea > rect2Area * overlapThreshold;
+}
+
+function rectArea(rect) {
+    return rect.width * rect.height;
+}
+
+// --- FIXED SAVE FUNCTION ---
+async function saveAnnotation() {
+    if (!currentSelectionData || !currentSelectionData.coords || currentSelectionData.coords.length === 0) {
+        alert('Please select valid text first');
+        return;
+    }
+    
+    const varName = document.getElementById('variable-select').value;
+    const comment = document.getElementById('comment-input').value.trim();
+    const selectedText = currentSelectionData.text.trim();
+    
+    if (selectedText.length === 0) {
+        alert('Selected text is empty');
+        return;
+    }
+    
+    // Validate coordinates
+    const validCoords = currentSelectionData.coords.filter(coord => 
+        coord.width > 0 && coord.height > 0 && 
+        coord.left >= 0 && coord.top >= 0
+    );
+    
+    if (validCoords.length === 0) {
+        alert('Could not determine valid highlight area');
+        return;
+    }
+    
+    try {
+        const response = await fetch("{% url 'save_annotation' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify({
+                pdf_id: pdfId,
+                text: selectedText,
+                page_number: currentSelectionData.page,
+                variable_name: varName || '',
+                comment: comment || '',
+                coords: validCoords
+            })
+        });
+        
+        if (response.ok) {
+            location.reload();
+        } else {
+            throw new Error('Server error: ' + response.status);
+        }
+    } catch (error) {
+        console.error('Save error:', error);
+        alert('Failed to save annotation. Please try again.');
+    }
+}
+
+// Helper to get CSRF token
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+    function cancelSelection() {
+        window.getSelection().removeAllRanges();
+        const panel = document.getElementById('selection-panel');
+        panel.style.opacity = '0';
+        panel.style.transform = 'translateY(-10px)';
+        setTimeout(() => {
+            panel.style.display = 'none';
+            panel.style.opacity = '';
+            panel.style.transform = '';
+        }, 300);
+        currentSelectionData = null;
+    }
+
+    function drawPageHighlights(pageNum, layerDiv) {
+        const tooltip = document.getElementById('hover-tooltip');
+
+        existingAnnotations.forEach(ann => {
+            if (ann.page_number === pageNum) {
+                const boxes = typeof ann.coordinates === 'string' ? JSON.parse(ann.coordinates) : ann.coordinates;
+                
+                boxes.forEach((box, index) => {
+                    const el = document.createElement('div');
+                    el.className = 'highlight-box';
+                    el.classList.add(`ann-group-${ann.id}`);
+                    
+                    if (index === 0) el.id = `ann-scroll-target-${ann.id}`;
+
+                    el.style.left = `${box.left}px`;
+                    el.style.top = `${box.top}px`;
+                    el.style.width = `${box.width}px`;
+                    el.style.height = `${box.height}px`;
+                    el.style.backgroundColor = ann.annotation_color;
+                    
+                    // Enhanced Hover Effects
+                    el.addEventListener('mouseenter', (e) => {
+                        // Update tooltip
+                        tooltip.querySelector('.tooltip-header').style.backgroundColor = ann.annotation_color;
+                        tooltip.querySelector('.tooltip-header').textContent = ann.variable_name || 'General Note';
+                        tooltip.querySelector('.tooltip-content').textContent = ann.comment || 'No comment added.';
+                        tooltip.querySelector('.page-info').textContent = `Page ${ann.page_number}`;
+                        tooltip.querySelector('.date-info').textContent = new Date(ann.created_at).toLocaleDateString();
+                        
+                        // Show tooltip with delay for smoothness
+                        setTimeout(() => {
+                            tooltip.style.display = 'block';
+                            tooltip.style.left = (e.clientX + 20) + 'px';
+                            tooltip.style.top = (e.clientY + 20) + 'px';
+                        }, 50);
+                    });
+
+                    el.addEventListener('mousemove', (e) => {
+                        tooltip.style.left = (e.clientX + 20) + 'px';
+                        tooltip.style.top = (e.clientY + 20) + 'px';
+                    });
+
+                    el.addEventListener('mouseleave', () => {
+                        tooltip.style.display = 'none';
+                    });
+                    
+                    layerDiv.appendChild(el);
+                });
+            }
+        });
+    }
+
+    function renderSidebar() {
+        const list = document.getElementById('annotation-list-display');
+        list.innerHTML = '';
+        
+        existingAnnotations.forEach(ann => {
+            const div = document.createElement('div');
+            div.className = 'ann-card';
+            div.style.borderLeftColor = ann.annotation_color;
+            div.dataset.annotationId = ann.id;
+            
+            div.addEventListener('click', () => {
+                // Remove active class from previous item
+                document.querySelectorAll('.sidebar-item-active').forEach(el => {
+                    el.classList.remove('sidebar-item-active');
+                });
+                
+                // Add active class to clicked item
+                div.classList.add('sidebar-item-active');
+                
+                // Store last clicked ID for smooth scrolling
+                lastClickedAnnotationId = ann.id;
+                
+                const target = document.getElementById(`ann-scroll-target-${ann.id}`);
+                if (target) {
+                    // Smooth scroll to the page container first
+                    const pageContainer = target.closest('.pdf-page-container');
+                    pageContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    
+                    // Highlight all boxes in the annotation
+                    const allBoxes = document.querySelectorAll(`.ann-group-${ann.id}`);
+                    
+                    // Add pulse effect
+                    allBoxes.forEach(b => b.classList.add('pulse-active'));
+                    
+                    // Slight page container animation
+                    pageContainer.style.transform = 'scale(1.01)';
+                    setTimeout(() => {
+                        pageContainer.style.transform = 'scale(1)';
+                    }, 300);
+                    
+                    // Remove pulse after animation
+                    setTimeout(() => {
+                        allBoxes.forEach(b => b.classList.remove('pulse-active'));
+                    }, 2000);
+                    
+                    // Auto-remove sidebar highlight after 3 seconds
+                    setTimeout(() => {
+                        if (lastClickedAnnotationId === ann.id) {
+                            div.classList.remove('sidebar-item-active');
+                        }
+                    }, 3000);
+                }
+            });
+
+            // Create readable date
+            const date = new Date(ann.created_at);
+            const dateStr = date.toLocaleDateString('en-US', { 
+                month: 'short', 
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            div.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <span class="badge bg-light text-dark border shadow-sm" style="background-color: ${ann.annotation_color}20 !important; color: ${ann.annotation_color} !important; border-color: ${ann.annotation_color}40 !important;">
+                        ${ann.variable_name || 'Note'}
+                    </span>
+                    <div class="d-flex align-items-center gap-2">
+                        <small class="text-muted">Pg ${ann.page_number}</small>
+                        <small class="text-muted"><i class="far fa-clock"></i> ${dateStr}</small>
+                    </div>
+                </div>
+                <div class="small mb-2 text-dark fw-medium">"${ann.text_selected.substring(0, 100)}${ann.text_selected.length > 100 ? '...' : ''}"</div>
+                ${ann.comment ? `
+                    <div class="small p-2 mt-2 rounded" style="background-color: ${ann.annotation_color}10; color: #495057;">
+                        <i class="far fa-comment me-1"></i> ${ann.comment}
+                    </div>
+                ` : ''}
+            `;
+            list.appendChild(div);
+        });
+
+        // Sort annotations by page number
+        const cards = Array.from(list.children);
+        cards.sort((a, b) => {
+            const aPage = parseInt(a.querySelector('small').textContent.match(/Pg (\d+)/)[1]);
+            const bPage = parseInt(b.querySelector('small').textContent.match(/Pg (\d+)/)[1]);
+            return aPage - bPage;
+        });
+        
+        list.innerHTML = '';
+        cards.forEach(card => list.appendChild(card));
+    }
+
+    // Close tooltip when clicking elsewhere
+    {% comment %} document.addEventListener('click', (e) => {
+        if (!e.target.closest('.highlight-box') && !e.target.closest('#hover-tooltip')) {
+            document.getElementById('hover-tooltip').style.display = 'none';
+        }
+    }); {% endcomment %}
+
+    startViewer();
 </script>
 {% endblock %}

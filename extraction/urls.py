@@ -16,6 +16,15 @@ urlpatterns = [
         name="save_extraction_data",
     ),
     path("api/save-pdf-notes/", views.save_pdf_notes, name="save_pdf_notes"),
+    # urls.py
+    path(
+        "pdf/<int:pdf_id>/html-editor/",
+        views.pdf_html_editor_view,
+        name="pdf_html_editor",
+    ),
+    path(
+        "save-html-annotation/", views.save_html_annotation, name="save_html_annotation"
+    ),
 ]
 
 # ============ CRITICAL FOR STATIC FILES IN DEVELOPMENT ============

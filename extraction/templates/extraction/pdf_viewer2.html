@@ -49,16 +49,32 @@
     }
 
     /* Enhanced Highlight Box */
-    .highlight-box {
-        position: absolute;
-        mix-blend-mode: multiply;
-        opacity: 0.7;
-        cursor: pointer;
-        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        border-radius: 2px;
-        transform-origin: center;
-        filter: saturate(1.1);
-    }
+    /* Update the highlight-box class */
+.highlight-box {
+    position: absolute;
+    mix-blend-mode: multiply;
+    opacity: 0.7;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 3px;
+    transform-origin: center;
+    filter: saturate(1.1);
+    box-sizing: border-box; /* Ensure padding/border don't affect size */
+    pointer-events: auto; /* Allow clicks */
+}
+
+/* Add a subtle outline to prevent blending issues */
+.highlight-box::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    right: -1px;
+    bottom: -1px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 3px;
+    pointer-events: none;
+}
 
     /* Enhanced Hover Effect - Lift with shadow */
     .highlight-box:hover {
